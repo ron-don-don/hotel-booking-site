@@ -42,8 +42,18 @@ async def test_delete(client):
 async def test_incorrect_delete(client):
     result = await make_signup(client)
     token: str = result.json()["access_token"]
-    assert token is not None
     fake_token = token.replace("A", "B")
+    fake_token = fake_token.replace("C", "D")
+    fake_token = fake_token.replace("E", "F")
+    fake_token = fake_token.replace("G", "H")
     result = await make_delete(client, fake_token)
     assert result.status_code == 401
 
+@pytest.mark.asyncio
+async def test_logout(client):
+    result = await make_signup(client)
+    token: str = result.json()["access_token"]
+    result = await make_logout(client, token)
+    assert result.status_code == 200
+    result = await make_delete(client, token)
+    assert result.status_code == 401

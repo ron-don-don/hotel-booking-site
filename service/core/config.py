@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -11,9 +12,11 @@ POSTGRES_URL = os.getenv("POSTGRES_URL")
 REDIS_PORT = os.getenv("REDIS_URL")
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
+ALLOWED_DELTA_HOURS = timedelta(hours=float(os.getenv("ALLOWED_DELTA_HOURS")))
+
 if SECRET_KEY is None:
     raise RuntimeError("Environment variables not set")
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")

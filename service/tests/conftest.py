@@ -6,9 +6,13 @@ from fakeredis.aioredis import FakeRedis
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from fastapi.testclient import TestClient
+
+from service.auth.models import Account
+from service.bookings.models import Booking
 from service.core.base_model import Base
 from service.core.postgresql_db import get_db
 from service.core.redis_db import get_redis_db
+from service.hotels.models import Hotel, Room
 from service.main import app
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
@@ -16,6 +20,7 @@ test_engine = create_async_engine(TEST_DB_URL)
 TestSession = async_sessionmaker(test_engine, expire_on_commit=False)
 
 fake_redis = FakeRedis()
+
 
 @pytest_asyncio.fixture(scope="function", autouse=True)
 async def create_test_db():
