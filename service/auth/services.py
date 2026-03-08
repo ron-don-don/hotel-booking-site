@@ -1,56 +1,94 @@
+import uuid
 from datetime import timedelta, datetime, timezone
 
 import jwt
-from authx import AuthX
-from fastapi import Depends, HTTPException
-from redis.asyncio import Redis
-from starlette import status
+from fastapi import Depends
 
+from redis.asyncio import Redis
+from sqlalchemy import select, insert, delete
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from service.auth.models import Account
 from service.auth.schemas import JwtResponseSchema
-from service.core.config import pwd_context, SECRET_KEY, ALGORITHM, oauth2_scheme
+from service.core.config import pwd_context, SECRET_KEY, ALGORITHM, TOKEN_EXP_TIME
+from service.core.exceptions import InvalidCredentialsException, UserAlreadyExistsException, UserNotFoundException
+from service.core.postgresql_db import get_db
 from service.core.redis_db import get_redis_db
 
-def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+from service.core.utils import decode_access_token, get_id_from_token
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+def get_simple_auth_service(session: AsyncSession = Depends(get_db)):
+    return AuthService(session=session)
 
 
-def create_access_token(jwt_info: JwtResponseSchema, expires_delta_minutes: float):
-    jwt_info.exp = datetime.now() + timedelta(minutes=expires_delta_minutes)
-    payload = jwt_info.model_dump(mode="json")
-    payload["exp"] = int(jwt_info.exp.timestamp())
-    return jwt.encode(payload, key=SECRET_KEY, algorithm=ALGORITHM)
+def get_logout_auth_service(redis: Redis = Depends(get_redis_db)):
+    return AuthService(redis=redis)
 
 
-def decode_access_token(access_token: str):
-    return jwt.decode(access_token, key=SECRET_KEY, algorithms=[ALGORITHM])
+class AuthService:
+    def __init__(self, session: AsyncSession = None, redis: Redis = None):
+        self.session = session
+        self.redis_session = redis
 
+    @staticmethod
+    def __create_access_token(jwt_info: JwtResponseSchema, expires_delta_minutes: float) -> str:
+        jwt_info.exp = datetime.now() + timedelta(minutes=expires_delta_minutes)
+        payload = jwt_info.model_dump(mode="json")
+        payload["exp"] = int(jwt_info.exp.timestamp())
+        return jwt.encode(payload, key=SECRET_KEY, algorithm=ALGORITHM)
 
-async def verify_user(token: str = Depends(oauth2_scheme), redis=Depends(get_redis_db)):
-    try:
-        decoded_token = decode_access_token(token)
-    except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    if decoded_token["role"] != "ROLE_USER":
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
-    if (await redis.get(f"token:{token}")) is None:
-        return token
-    else:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    @staticmethod
+    def __hash_password(password: str) -> str:
+        return pwd_context.hash(password)
 
+    @staticmethod
+    def __verify_password(plain_password: str, hashed_password: str) -> bool:
+        return pwd_context.verify(plain_password, hashed_password)
 
-def verify_admin(token: str = Depends(oauth2_scheme)):
-    if decode_access_token(token)["role"] != "ROLE_ADMIN":
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    async def login(self, username: str, password: str) -> str:
+        account_data: Account = ((await self.session.execute(select(Account).where(Account.username == username)))
+                                 .scalars().first())
 
+        if not account_data or not self.__verify_password(password, account_data.password):
+            raise InvalidCredentialsException()
+        return self.__create_access_token(JwtResponseSchema(sub=account_data.id, role="ROLE_USER"),
+                                          expires_delta_minutes=TOKEN_EXP_TIME)
 
-async def add_token_to_blacklist(token: str, redis : Redis):
-    exp_date = datetime.fromtimestamp(decode_access_token(token)["exp"], timezone.utc)
-    await redis.set(name=f"token:{token}", value="", ex=int((exp_date - datetime.now(timezone.utc)).total_seconds()))
+    async def signup(self, username: str, password: str) -> str:
+        async with self.session.begin():
+            try:
+                account_data: Account = (await self.session.execute(insert(Account).values(username=username,
+                                                                                           password=self.__hash_password(
+                                                                                               password)).returning(
+                    Account))).scalar_one()
 
+                await self.session.flush()
+                return self.__create_access_token(JwtResponseSchema(sub=account_data.id, role="ROLE_USER"),
+                                                  expires_delta_minutes=TOKEN_EXP_TIME)
+            except IntegrityError:
+                raise UserAlreadyExistsException
 
-def get_id_from_token(token: str):
-    return decode_access_token(token)["sub"]
+    async def logout(self, token: str) -> None:
+        exp_date = datetime.fromtimestamp(decode_access_token(token)["exp"], timezone.utc)
+        await self.redis_session.set(name=f"token:{token}", value="",
+                                     ex=int((exp_date - datetime.now(timezone.utc)).total_seconds()))
+
+    async def delete(self, token: str) -> None:
+        id = get_id_from_token(token)
+        async with self.session.begin():
+            if (await self.session.execute(delete(Account).where(Account.id == uuid.UUID(id)))).rowcount == 0:
+                raise UserNotFoundException()
+
+    async def change_password(self, token: str, new_password: str) -> None:
+        id = uuid.UUID(get_id_from_token(token))
+        async with self.session.begin():
+            account_data = await self.session.get(Account, id)
+            if account_data is None:
+                raise UserNotFoundException()
+            account_data.password = self.__hash_password(new_password)
+
+    @staticmethod
+    def get_admin_token() -> str:
+        return AuthService.__create_access_token(JwtResponseSchema(sub=uuid.uuid4(), role="ROLE_ADMIN"),999999)

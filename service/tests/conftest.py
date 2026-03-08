@@ -1,18 +1,15 @@
-from typing import Any
+import uuid
 
-import httpx
+import pytest
 import pytest_asyncio
 from fakeredis.aioredis import FakeRedis
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from fastapi.testclient import TestClient
 
-from service.auth.models import Account
-from service.bookings.models import Booking
+from service.auth.services import AuthService
 from service.core.base_model import Base
 from service.core.postgresql_db import get_db
 from service.core.redis_db import get_redis_db
-from service.hotels.models import Hotel, Room
 from service.main import app
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
@@ -20,6 +17,8 @@ test_engine = create_async_engine(TEST_DB_URL)
 TestSession = async_sessionmaker(test_engine, expire_on_commit=False)
 
 fake_redis = FakeRedis()
+
+TEST_ADMIN_TOKEN = AuthService.get_admin_token()
 
 
 @pytest_asyncio.fixture(scope="function", autouse=True)
@@ -32,7 +31,7 @@ async def create_test_db():
 
 
 @pytest_asyncio.fixture(scope="function")
-async def client():
+async def ac():
     connection = await test_engine.connect()
 
     async def override_get_db():
@@ -51,3 +50,8 @@ async def client():
 
     app.dependency_overrides.clear()
     await connection.close()
+
+@pytest.fixture
+def admin_headers():
+    from service.tests.conftest import TEST_ADMIN_TOKEN
+    return {"Authorization": f"Bearer {TEST_ADMIN_TOKEN}"}

@@ -1,20 +1,33 @@
 import uuid
 
 import uvicorn
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI
+from starlette import status
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
-import service.auth.router
 from service.auth.router import auth_router
 from service.auth.schemas import JwtResponseSchema
-from service.auth.services import create_access_token
+from service.auth.services import AuthService
 from service.bookings.router import booking_router
+from service.core.exceptions import InvalidRoleException, TokenExpiredException
 from service.hotels.router import hotels_router
+from service.rooms.router import rooms_router
 
 app = FastAPI()
 app.include_router(auth_router)
 app.include_router(hotels_router)
 app.include_router(booking_router)
+app.include_router(rooms_router)
+
+@app.exception_handler(InvalidRoleException)
+async def invalid_role_exception_handler(request: Request, exc: InvalidRoleException):
+    return JSONResponse(status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": "Invalid role"})
+
+@app.exception_handler(TokenExpiredException)
+async def token_expired_handler(request: Request, exc: TokenExpiredException):
+    return JSONResponse(status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": "Token expired"})
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
-    print("ADMIN TOKEN: ", create_access_token(JwtResponseSchema(sub=uuid.uuid4(), role="ROLE_ADMIN"), 9999999))
+    print("ADMIN TOKEN: ", AuthService.get_admin_token())

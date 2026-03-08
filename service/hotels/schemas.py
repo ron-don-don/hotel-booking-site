@@ -4,8 +4,10 @@ from typing import Tuple, List
 
 from pydantic import BaseModel, ConfigDict
 
+from service.rooms.schemas import RoomSimpleResponseSchema
 
-class HotelCreateRequest(BaseModel):
+
+class HotelCreateSchema(BaseModel):
     name: str
     description: str
     rating: int
@@ -14,12 +16,14 @@ class HotelCreateRequest(BaseModel):
     street: str
     house_number: str
 
-class HotelUpdateRequest(BaseModel):
-    id : uuid.UUID
-    description : str
-    rating : int
 
-class SimpleHotelResponse(BaseModel):
+class HotelUpdateSchema(BaseModel):
+    id: uuid.UUID
+    description: str
+    rating: int
+
+
+class HotelSimpleResponseSchema(BaseModel):
     id: uuid.UUID
     name: str
     description: str
@@ -31,33 +35,6 @@ class SimpleHotelResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-class RoomCreateSchema(BaseModel):
-    number: int
-    prestige: str
-    fine: float
 
-    hotel_id: uuid.UUID
-
-class RoomUpdateSchema(BaseModel):
-    id : uuid.UUID
-
-    prestige: str
-    fine: float
-
-    is_allowed: bool
-
-class RoomInfo(BaseModel):
-    id: uuid.UUID
-
-    number: int
-    prestige: str
-    fine: float
-
-    hotel_id: uuid.UUID
-
-    bookings_dates: List[Tuple[datetime, datetime]] = None
-    model_config = ConfigDict(from_attributes=True)
-
-
-class FullHotelResponse(SimpleHotelResponse):
-    rooms: List[RoomInfo]
+class HotelFullResponseSchema(HotelSimpleResponseSchema):
+    rooms_schemas : List[RoomSimpleResponseSchema]

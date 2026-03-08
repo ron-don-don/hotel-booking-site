@@ -18,3 +18,6 @@ class JwtResponseSchema(BaseModel):
 class TokenResponseSchema(BaseModel):
     access_token: str
     token_type: str = Field(default="bearer")
+
+class ChangePasswordSchema(BaseModel):
+    password: str = Field(min_length=6, max_length=50)
