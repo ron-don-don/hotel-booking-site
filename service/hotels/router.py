@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from starlette import status
+from starlette.responses import FileResponse
 
 from service.core.exceptions import HotelAlreadyExistsException, HotelNotFoundException
 from service.core.utils import verify_admin
@@ -37,11 +38,19 @@ async def create_or_update_image(hotel_id: uuid.UUID, image: UploadFile = File(.
     await HotelService.create_or_update_image(str(hotel_id), image)
 
 
-@hotels_router.get("/image/{hotel_id}")
+@hotels_router.delete("/image/{hotel_id}", dependencies=[Depends(verify_admin)])
+async def delete_image(hotel_id: uuid.UUID):
+    try:
+        await HotelService.delete_image(str(hotel_id))
+    except RuntimeError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
+
+
+@hotels_router.get("/image/{hotel_id}", response_class=FileResponse)
 async def get_hotel_image(hotel_id: uuid.UUID, hotel_service: HotelService = Depends(get_hotels_service)):
     try:
         return await hotel_service.get_hotel_image_by_id(hotel_id)
-    except FileNotFoundError:
+    except RuntimeError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
 
 

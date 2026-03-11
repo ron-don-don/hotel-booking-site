@@ -1,11 +1,9 @@
 import os
 import uuid
-from email.mime import image
 from typing import Optional, List
 
 import aiofiles
 from fastapi import UploadFile, Depends
-from pydantic import ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,7 +75,9 @@ class HotelService:
         )
 
     async def get_hotel_image_by_id(self, id: uuid.UUID) -> FileResponse:
-        return FileResponse(self.__get_path(str(id)))
+        if os.path.exists(self.__get_path(str(id))):
+            return FileResponse(self.__get_path(str(id)), media_type="image/jpg")
+        raise RuntimeError()
 
     async def get_all_hotels_info(self) -> List[HotelSimpleResponseSchema]:
         hotels = (await self.session.execute(select(Hotel))).scalars()

@@ -21,4 +21,4 @@ class Room(Base):
     hotel_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hotels.id", ondelete="CASCADE"))
     hotel: Mapped[Hotel] = relationship(back_populates="rooms")
 
-    bookings: Mapped[List["Booking"]] = relationship(back_populates="room")
+    bookings: Mapped[List["Booking"]] = relationship(back_populates="room", cascade="all, delete-orphan")

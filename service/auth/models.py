@@ -12,4 +12,4 @@ class Account(Base):
     username: Mapped[str] = mapped_column(unique=True)
     password: Mapped[str] = mapped_column()
 
-    bookings: Mapped[List["Booking"]] = relationship(back_populates="account")
+    bookings: Mapped[List["Booking"]] = relationship(back_populates="account", cascade="all, delete-orphan")

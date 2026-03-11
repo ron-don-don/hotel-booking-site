@@ -14,8 +14,8 @@ class Booking(Base):
     check_in: Mapped[datetime] = mapped_column()
     check_out: Mapped[datetime] = mapped_column()
 
-    room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('rooms.id'))
-    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('accounts.id'))
+    room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('rooms.id', ondelete='CASCADE'))
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('accounts.id', ondelete='CASCADE'))
 
     room: Mapped["Room"] = relationship(back_populates="bookings")
     account: Mapped["Account"] = relationship(back_populates="bookings")

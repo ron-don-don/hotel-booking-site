@@ -2,9 +2,10 @@ from typing import Any
 
 import jwt
 from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
-from service.core.config import SECRET_KEY, ALGORITHM, oauth2_scheme
+from service.core.config import SECRET_KEY, ALGORITHM, security
 from service.core.exceptions import TokenExpiredException, InvalidRoleException
 from service.core.redis_db import get_redis_db
 
@@ -17,21 +18,21 @@ def decode_access_token(access_token: str):
     return jwt.decode(access_token, key=SECRET_KEY, algorithms=[ALGORITHM])
 
 
-async def verify_user(token: str = Depends(oauth2_scheme), redis=Depends(get_redis_db)):
+async def verify_user(token: HTTPAuthorizationCredentials = Depends(security), redis=Depends(get_redis_db)):
     try:
-        decoded_token = decode_access_token(token)
+        decoded_token = decode_access_token(token.credentials)
     except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
         raise TokenExpiredException()
     if decoded_token["role"] != "ROLE_USER":
         raise InvalidRoleException()
-    if (await redis.get(f"token:{token}")) is None:
-        return token
+    if (await redis.get(f"token:{token.credentials}")) is None:
+        return token.credentials
     else:
         raise TokenExpiredException()
 
 
-def verify_admin(token: str = Depends(oauth2_scheme)):
-    if decode_access_token(token)["role"] != "ROLE_ADMIN":
+def verify_admin(token: HTTPAuthorizationCredentials = Depends(security)):
+    if decode_access_token(token.credentials)["role"] != "ROLE_ADMIN":
         raise InvalidRoleException()
 
 

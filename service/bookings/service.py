@@ -40,9 +40,9 @@ class BookingService:
             except IntegrityError:
                 raise BookingIsNotAvailableException()
 
-    async def cancel_booking(self, booking_id: uuid.UUID):
+    async def cancel_booking(self, booking_id: uuid.UUID, account_id: uuid.UUID):
         async with self.session.begin():
-            if (await self.session.execute(delete(Booking).where(Booking.id == booking_id))).rowcount == 0:
+            if (await self.session.execute(delete(Booking).where(Booking.id == booking_id, Booking.account_id == account_id))).rowcount == 0:
                 raise BookingNotFoundException()
 
     async def get_all_bookings(self, room_id: uuid.UUID) -> List[BookingResponseSchema]:

@@ -25,9 +25,9 @@ async def book_room(booking: BookingRequestSchema, booking_service: BookingServi
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking is too short")
 
 
-@booking_router.delete("/cancel/{booking_id}", dependencies=[Depends(verify_user)])
-async def cancel_booking_room(booking_id: uuid.UUID, booking_service: BookingService = Depends(get_booking_service)):
+@booking_router.delete("/cancel/{booking_id}")
+async def cancel_booking_room(booking_id: uuid.UUID, token : str = Depends(verify_user), booking_service: BookingService = Depends(get_booking_service)):
     try:
-        await booking_service.cancel_booking(booking_id)
+        await booking_service.cancel_booking(booking_id, uuid.UUID(get_id_from_token(token)))
     except BookingNotFoundException:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")

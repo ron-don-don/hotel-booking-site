@@ -1,9 +1,8 @@
-import uuid
-
 import pytest
 import pytest_asyncio
 from fakeredis.aioredis import FakeRedis
 from httpx import AsyncClient, ASGITransport
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from service.auth.services import AuthService
@@ -51,7 +50,15 @@ async def ac():
     app.dependency_overrides.clear()
     await connection.close()
 
+
 @pytest.fixture
 def admin_headers():
     from service.tests.conftest import TEST_ADMIN_TOKEN
     return {"Authorization": f"Bearer {TEST_ADMIN_TOKEN}"}
+
+
+@event.listens_for(test_engine.sync_engine, "connect")
+def set_sqlite_pragma(dbapi_connection, connection_record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()

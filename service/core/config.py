@@ -3,7 +3,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import OAuth2PasswordBearer, HTTPBearer
 from passlib.context import CryptContext
 
 load_dotenv(dotenv_path=Path(__file__).parent.parent.parent / ".env")
@@ -24,4 +24,4 @@ if SECRET_KEY is None:
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+security = HTTPBearer()

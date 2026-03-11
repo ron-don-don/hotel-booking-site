@@ -15,8 +15,9 @@ from service.rooms.schemas import RoomCreateSchema, RoomUpdateSchema, RoomFullRe
 def get_room_service(session: AsyncSession = Depends(get_db)):
     return RoomService(session)
 
+
 class RoomService:
-    def __init__(self, session : AsyncSession):
+    def __init__(self, session: AsyncSession):
         self.session = session
 
     async def create_room(self, room_r: RoomCreateSchema):
@@ -26,7 +27,6 @@ class RoomService:
                 raise RoomAlreadyExistsException()
             self.session.add(Room(**room_r.model_dump()))
 
-
     async def update_room(self, room_r: RoomUpdateSchema):
         async with self.session.begin():
             room = await self.session.get(Room, room_r.id)
@@ -34,17 +34,16 @@ class RoomService:
                 raise RoomNotFoundException()
             dump_model(room_r, room)
 
-
     async def delete_room(self, room_id: uuid.UUID):
         async with self.session.begin():
             if (await self.session.execute(delete(Room).where(Room.id == room_id))).rowcount == 0:
                 raise RoomNotFoundException()
 
     async def get_room_by_id(self, room_id: uuid.UUID) -> RoomFullResponseSchema:
-        room: Room | None = (await self.session.execute(select(Room).where(Room.id == room_id).options(selectinload(Room.bookings)))).scalar_one_or_none()
+        room: Room | None = (await self.session.execute(
+            select(Room).where(Room.id == room_id).options(selectinload(Room.bookings)))).scalar_one_or_none()
         if room is None:
             raise RoomNotFoundException()
-        booking_dates = [(booking.check_in, booking.checkout) for booking in room.bookings]
-        response: RoomFullResponseSchema = RoomFullResponseSchema.model_validate(room)
-        response.booking_dates = booking_dates
+        booking_dates = [(booking.check_in, booking.check_out) for booking in room.bookings]
+        response: RoomFullResponseSchema = RoomFullResponseSchema(**room.__dict__, booking_dates=booking_dates)
         return response

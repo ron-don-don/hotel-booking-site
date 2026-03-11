@@ -33,3 +33,11 @@ async def delete_room(room_id: uuid.UUID, room_service: RoomService = Depends(ge
         await room_service.delete_room(room_id)
     except RoomNotFoundException:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Room not found")
+
+
+@rooms_router.get("/room/{room_id}")
+async def get_room(room_id: uuid.UUID, room_service: RoomService = Depends(get_room_service)):
+    try:
+        return await room_service.get_room_by_id(room_id)
+    except RoomNotFoundException:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Room not found")
