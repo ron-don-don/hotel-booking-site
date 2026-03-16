@@ -69,6 +69,8 @@ import pytest
 from httpx import AsyncClient
 from starlette import status
 
+from service.tests.conftest import TEST_ADMIN_TOKEN
+
 
 @pytest.mark.asyncio
 async def test_book_room_too_short(ac: AsyncClient):
@@ -106,7 +108,6 @@ async def test_booking_overlap_prevention(ac, admin_headers):
     hotel_info = await ac.get(f"/hotels/view/{hotel_id}")
     room_id = hotel_info.json()["rooms_schemas"][0]["id"]
 
-    # 2. Регистрируем пользователя и делаем первое бронирование
     reg = await ac.post("/auth/signup", json={"username": "user1", "password": "password123"})
     user_headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
 
@@ -173,7 +174,6 @@ async def test_user_cannot_cancel_nonexistent_booking(ac: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_cascade_delete_account_to_bookings(ac: AsyncClient):
-    from service.tests.conftest import TEST_ADMIN_TOKEN
     admin_headers = {"Authorization": f"Bearer {TEST_ADMIN_TOKEN}"}
 
     hotel_resp = await ac.post("/hotels/create", json={
@@ -1196,7 +1196,12 @@ async def cancel_booking_room(booking_id: uuid.UUID, token : str = Depends(verif
     try:
         await booking_service.cancel_booking(booking_id, uuid.UUID(get_id_from_token(token)))
     except BookingNotFoundException:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")import uuid
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
+
+
+@booking_router.get("/all")
+async def get_all_account_bookings(token: str = Depends(verify_user), booking_service: BookingService = Depends(get_booking_service)):
+    return await booking_service.get_all_account_bookings(uuid.UUID(get_id_from_token(token)))import uuid
 from datetime import datetime
 
 from sqlalchemy import ForeignKey
@@ -1228,20 +1233,23 @@ class BookingRequestSchema(BaseModel):
     check_out: datetime
 
 class BookingResponseSchema(BaseModel):
-    id : uuid.UUID
+    id: uuid.UUID
+    room_id : uuid.UUID
     check_in: datetime
     check_out: datetime
     room_number : int
     room_prestige : str
     room_fine: float
     hotel_name : str
-    hotel_id : uuid.UUIDimport uuid
+    hotel_id : uuid.UUID
+import uuid
 from typing import List
 
 from fastapi import Depends
 from sqlalchemy import select, delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from service.bookings.models import Booking
 from service.bookings.schemas import BookingRequestSchema, BookingResponseSchema
@@ -1249,6 +1257,7 @@ from service.core.config import ALLOWED_DELTA_HOURS
 from service.core.exceptions import BookingIsTooShortException, BookingIsNotAvailableException, \
     BookingNotFoundException
 from service.core.postgresql_db import get_db
+from service.rooms.models import Room
 
 
 def get_booking_service(session: AsyncSession = Depends(get_db)):
@@ -1264,12 +1273,12 @@ class BookingService:
             if booking_r.check_in + ALLOWED_DELTA_HOURS * 6 >= booking_r.check_out:
                 raise BookingIsTooShortException()
 
-            bookings: List[Booking] = (await self.session.execute(select(Booking).where(Booking.room_id == booking_r.room_id).order_by(Booking.check_in))).scalars()
+            bookings: List[Booking] = (await self.session.execute(
+                select(Booking).where(Booking.room_id == booking_r.room_id).order_by(Booking.check_in))).scalars()
 
             for booking in bookings:
                 if booking_r.check_in <= booking.check_out + ALLOWED_DELTA_HOURS and booking_r.check_out + ALLOWED_DELTA_HOURS >= booking.check_in:
                     raise BookingIsNotAvailableException()
-
 
             self.session.add(Booking(**booking_r.model_dump(), account_id=account_id))
             try:
@@ -1279,13 +1288,19 @@ class BookingService:
 
     async def cancel_booking(self, booking_id: uuid.UUID, account_id: uuid.UUID):
         async with self.session.begin():
-            if (await self.session.execute(delete(Booking).where(Booking.id == booking_id, Booking.account_id == account_id))).rowcount == 0:
+            if (await self.session.execute(
+                    delete(Booking).where(Booking.id == booking_id, Booking.account_id == account_id))).rowcount == 0:
                 raise BookingNotFoundException()
 
-    async def get_all_bookings(self, room_id: uuid.UUID) -> List[BookingResponseSchema]:
-        bookings = (await self.session.execute(select(Booking).where(Booking.room_id == room_id))).scalars()
+    async def get_all_account_bookings(self, account_id: uuid.UUID) -> List[BookingResponseSchema]:
+        bookings: List[Booking] = (await self.session.execute(
+            select(Booking).where(Booking.account_id == account_id).options(
+                selectinload(Booking.room).selectinload(Room.hotel)))).scalars()
 
-        response: List[BookingResponseSchema] = [BookingResponseSchema.model_validate(book) for book in bookings]
+        response: List[BookingResponseSchema] = [
+            BookingResponseSchema(**book.__dict__, room_number=book.room.number, room_prestige=book.room.prestige,
+                                  room_fine=book.room.fine, hotel_id=book.room.hotel_id,
+                                  hotel_name=book.room.hotel.name) for book in bookings]
         return response
 from typing import Any
 

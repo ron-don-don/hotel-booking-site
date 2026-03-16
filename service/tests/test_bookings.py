@@ -5,6 +5,8 @@ import pytest
 from httpx import AsyncClient
 from starlette import status
 
+from service.tests.conftest import TEST_ADMIN_TOKEN
+
 
 @pytest.mark.asyncio
 async def test_book_room_too_short(ac: AsyncClient):
@@ -42,7 +44,6 @@ async def test_booking_overlap_prevention(ac, admin_headers):
     hotel_info = await ac.get(f"/hotels/view/{hotel_id}")
     room_id = hotel_info.json()["rooms_schemas"][0]["id"]
 
-    # 2. Регистрируем пользователя и делаем первое бронирование
     reg = await ac.post("/auth/signup", json={"username": "user1", "password": "password123"})
     user_headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
 
@@ -109,7 +110,6 @@ async def test_user_cannot_cancel_nonexistent_booking(ac: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_cascade_delete_account_to_bookings(ac: AsyncClient):
-    from service.tests.conftest import TEST_ADMIN_TOKEN
     admin_headers = {"Authorization": f"Bearer {TEST_ADMIN_TOKEN}"}
 
     hotel_resp = await ac.post("/hotels/create", json={
@@ -152,3 +152,39 @@ async def test_cascade_delete_account_to_bookings(ac: AsyncClient):
 
     assert room_after.status_code == 200
     assert room_after.json()["booking_dates"] == []
+
+
+@pytest.mark.asyncio
+async def test_get_all_account_bookings_data(ac: AsyncClient, admin_headers):
+    hotel_name = f"New Hotel {uuid.uuid4()}"
+    await ac.post("/hotels/create", json={
+        "name": hotel_name, "description": "D", "rating": 5,
+        "country": "RU", "city": "MSK", "street": "S", "house_number": "1"
+    }, headers=admin_headers)
+
+    hotels = (await ac.get("/hotels/view")).json()
+    hotel_id = next(h["id"] for h in hotels if h["name"] == hotel_name)
+
+    await ac.post("/rooms/create", json={
+        "number": 999, "prestige": "Lux", "fine": 1000, "is_available": True, "hotel_id": hotel_id
+    }, headers=admin_headers)
+
+    hotel_info = (await ac.get(f"/hotels/view/{hotel_id}")).json()
+    room_id = hotel_info["rooms_schemas"][0]["id"]
+
+    user_resp = await ac.post("/auth/signup", json={"username": f"user_{uuid.uuid4()}", "password": "password123"})
+    user_headers = {"Authorization": f"Bearer {user_resp.json()['access_token']}"}
+
+    await ac.post("/bookings/book", json={
+        "room_id": room_id,
+        "check_in": (datetime.now() + timedelta(days=1)).isoformat(),
+        "check_out": (datetime.now() + timedelta(days=5)).isoformat()
+    }, headers=user_headers)
+
+    response = await ac.get("/bookings/all", headers=user_headers)
+    assert response.status_code == 200
+    booking = response.json()[0]
+
+    assert booking["room_number"] == 999
+    assert booking["hotel_name"] == hotel_name
+    assert booking["room_prestige"] == "Lux"

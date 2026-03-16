@@ -10,7 +10,8 @@ class BookingRequestSchema(BaseModel):
     check_out: datetime
 
 class BookingResponseSchema(BaseModel):
-    id : uuid.UUID
+    id: uuid.UUID
+    room_id : uuid.UUID
     check_in: datetime
     check_out: datetime
     room_number : int

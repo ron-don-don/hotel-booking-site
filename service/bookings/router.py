@@ -31,3 +31,8 @@ async def cancel_booking_room(booking_id: uuid.UUID, token : str = Depends(verif
         await booking_service.cancel_booking(booking_id, uuid.UUID(get_id_from_token(token)))
     except BookingNotFoundException:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
+
+
+@booking_router.get("/all")
+async def get_all_account_bookings(token: str = Depends(verify_user), booking_service: BookingService = Depends(get_booking_service)):
+    return await booking_service.get_all_account_bookings(uuid.UUID(get_id_from_token(token)))
