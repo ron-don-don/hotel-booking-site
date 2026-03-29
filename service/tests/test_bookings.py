@@ -19,8 +19,8 @@ async def test_book_room_too_short(ac: AsyncClient):
 
     booking_data = {
         "room_id": str(uuid.uuid4()),
-        "check_in": datetime.now().isoformat(),
-        "check_out": (datetime.now() + timedelta(minutes=5)).isoformat()
+        "check_in": (datetime.now() + timedelta(hours=24)).isoformat(),
+        "check_out": (datetime.now() + timedelta(hours=24) + timedelta(minutes=5)).isoformat()
     }
 
     response = await ac.post("/bookings/book", json=booking_data, headers=headers)
@@ -93,7 +93,7 @@ async def test_successful_booking_and_cancellation(ac: AsyncClient, admin_header
         "check_out": (base_time + timedelta(days=15)).isoformat()
     }, headers=user_headers)
 
-    assert book_resp.status_code == 200
+    assert book_resp.status_code == 201
 
     cancel_resp = await ac.delete(f"/bookings/cancel/{uuid.uuid4()}", headers=user_headers)
     assert cancel_resp.status_code == status.HTTP_404_NOT_FOUND
@@ -133,8 +133,8 @@ async def test_cascade_delete_account_to_bookings(ac: AsyncClient):
     token = reg_resp.json()["access_token"]
     user_headers = {"Authorization": f"Bearer {token}"}
 
-    check_in = (datetime.now() + timedelta(days=1)).date().isoformat()
-    check_out = (datetime.now() + timedelta(days=5)).date().isoformat()
+    check_in = (datetime.now() + timedelta(days=2)).date().isoformat()
+    check_out = (datetime.now() + timedelta(days=7)).date().isoformat()
 
     await ac.post("/bookings/book", json={
         "room_id": room_id,

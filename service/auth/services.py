@@ -9,8 +9,8 @@ from sqlalchemy import select, insert, delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from service.auth.models import Account
-from service.auth.schemas import JwtResponseSchema
+from service.auth.models import Account, AdminAccount
+from service.auth.schemas import JwtResponseSchema, CredentialsSchema
 from service.core.config import pwd_context, SECRET_KEY, ALGORITHM, TOKEN_EXP_TIME
 from service.core.exceptions import InvalidCredentialsException, UserAlreadyExistsException, UserNotFoundException
 from service.core.postgresql_db import get_db
@@ -89,6 +89,24 @@ class AuthService:
                 raise UserNotFoundException()
             account_data.password = self.__hash_password(new_password)
 
+    async def login_admin(self, username: str, password: str) -> str:
+        admin : AdminAccount = (await self.session.execute(
+            select(AdminAccount).where(AdminAccount.username == username))).scalar_one_or_none()
+        if not admin or not self.__verify_password(password, admin.password):
+            raise InvalidCredentialsException()
+        return self.__create_access_token(JwtResponseSchema(sub=admin.id, role="ROLE_ADMIN"),
+                                          expires_delta_minutes=TOKEN_EXP_TIME * 3)
+
+
+    async def signup_admin(self, username: str, password: str) -> None:
+        async with self.session.begin():
+            try:
+                self.session.add(AdminAccount(username=username, password=self.__hash_password(password)))
+                await self.session.flush()
+            except IntegrityError:
+                raise UserAlreadyExistsException()
+
+
     @staticmethod
     def get_admin_token() -> str:
-        return AuthService.__create_access_token(JwtResponseSchema(sub=uuid.uuid4(), role="ROLE_ADMIN"),999999)
+        return AuthService.__create_access_token(JwtResponseSchema(sub=uuid.uuid4(), role="ROLE_ADMIN"), 999999)

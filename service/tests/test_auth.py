@@ -107,3 +107,18 @@ async def test_delete_account_and_access_denied(ac: AsyncClient):
     retry_delete = await ac.delete("/auth/delete", headers=headers)
     assert retry_delete.status_code == status.HTTP_404_NOT_FOUND
     assert retry_delete.json()["detail"] == "User not found"
+
+
+
+@pytest.mark.asyncio
+async def test_admin_login_invalid_credentials(ac: AsyncClient):
+
+    invalid_credentials = {
+        "username": "wrong_admin",
+        "password": "wrong_password"
+    }
+
+    response = await ac.post("/auth/admin/login", json=invalid_credentials)
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    assert response.json()["detail"] == "Incorrect admin username or password"

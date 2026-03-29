@@ -7,6 +7,8 @@ services:
       - cache
     ports:
       - "8000:8000"
+    networks:
+      - shared
 
   db:
     image: postgres:15-alpine
@@ -17,10 +19,18 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - shared
 
   cache:
     image: redis:7-alpine
     restart: always
+    networks:
+      - shared
 
 volumes:
   postgres_data:
+networks:
+  shared:
+    external: True
+    name: booking_net

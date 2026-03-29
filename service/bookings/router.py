@@ -8,13 +8,13 @@ from service.auth.services import  get_id_from_token
 from service.bookings.schemas import BookingRequestSchema
 from service.bookings.service import BookingService, get_booking_service
 from service.core.exceptions import BookingIsNotAvailableException, BookingIsTooShortException, \
-    BookingNotFoundException
+    BookingNotFoundException, BookingIsTooLongException
 from service.core.utils import verify_user
 
 booking_router = APIRouter(prefix="/bookings", tags=["bookings"])
 
 
-@booking_router.post("/book")
+@booking_router.post("/book", status_code=status.HTTP_201_CREATED)
 async def book_room(booking: BookingRequestSchema, booking_service: BookingService = Depends(get_booking_service),
                     token: str = Depends(verify_user)):
     try:
@@ -23,6 +23,8 @@ async def book_room(booking: BookingRequestSchema, booking_service: BookingServi
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking is not available")
     except BookingIsTooShortException:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking is too short")
+    except BookingIsTooLongException:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Booking is too long")
 
 
 @booking_router.delete("/cancel/{booking_id}")

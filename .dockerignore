@@ -1,5 +1,4 @@
 images
 .venv
 .gitignore
-service/all_code.txt
 service/tests

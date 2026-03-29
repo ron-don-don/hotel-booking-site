@@ -48,3 +48,7 @@ class BookingIsNotAvailableException(Exception):
 
 class BookingNotFoundException(Exception):
     pass
+
+
+class BookingIsTooLongException(Exception):
+    pass

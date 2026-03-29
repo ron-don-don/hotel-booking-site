@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timedelta
 from typing import List
 
 from fastapi import Depends
@@ -11,7 +12,7 @@ from service.bookings.models import Booking
 from service.bookings.schemas import BookingRequestSchema, BookingResponseSchema
 from service.core.config import ALLOWED_DELTA_HOURS
 from service.core.exceptions import BookingIsTooShortException, BookingIsNotAvailableException, \
-    BookingNotFoundException
+    BookingNotFoundException, BookingIsTooLongException
 from service.core.postgresql_db import get_db
 from service.rooms.models import Room
 
@@ -26,8 +27,12 @@ class BookingService:
 
     async def book(self, booking_r: BookingRequestSchema, account_id: uuid.UUID):
         async with self.session.begin():
+            if booking_r.check_in < datetime.now() + ALLOWED_DELTA_HOURS*12 or booking_r.check_in > datetime.now() + timedelta(days=90):
+                raise BookingIsNotAvailableException()
             if booking_r.check_in + ALLOWED_DELTA_HOURS * 6 >= booking_r.check_out:
                 raise BookingIsTooShortException()
+            if (booking_r.check_out - booking_r.check_in) > timedelta(days=30):
+                raise BookingIsTooLongException()
 
             bookings: List[Booking] = (await self.session.execute(
                 select(Booking).where(Booking.room_id == booking_r.room_id).order_by(Booking.check_in))).scalars()

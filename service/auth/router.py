@@ -53,3 +53,12 @@ async def logout(token: str = Depends(verify_user), auth_service: AuthService = 
         await auth_service.logout(token)
     except:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+
+@auth_router.post("/admin/login")
+async def admin_login(credentials: CredentialsSchema, auth_service: AuthService = Depends(get_simple_auth_service)):
+    try:
+        token: str = await auth_service.login_admin(**credentials.model_dump())
+        return TokenResponseSchema(access_token=token)
+    except InvalidCredentialsException:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect admin username or password")

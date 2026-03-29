@@ -32,8 +32,13 @@ async def verify_user(token: HTTPAuthorizationCredentials = Depends(security), r
 
 
 def verify_admin(token: HTTPAuthorizationCredentials = Depends(security)):
-    if decode_access_token(token.credentials)["role"] != "ROLE_ADMIN":
+    try:
+        decoded_token = decode_access_token(token.credentials)
+    except (jwt.ExpiredSignatureError, jwt.InvalidTokenError):
+        raise TokenExpiredException()
+    if decoded_token["role"] != "ROLE_ADMIN":
         raise InvalidRoleException()
+    return decoded_token
 
 
 def dump_model(source: BaseModel, destination: Any):

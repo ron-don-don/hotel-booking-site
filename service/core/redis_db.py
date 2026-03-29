@@ -1,8 +1,5 @@
 from redis.asyncio import Redis
+from starlette.requests import Request
 
-from service.core.config import REDIS_PORT
-
-
-async def get_redis_db():
-    async with Redis(port=REDIS_PORT, host="cache") as redis:
-        yield redis
+async def get_redis_db(request: Request) -> Redis:
+    return request.app.state.redis
